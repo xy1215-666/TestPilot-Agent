@@ -1,0 +1,12 @@
+<svg viewBox="0 0 760 650" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <linearGradient id="c" x2="0" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#c2dbff" stop-opacity=".1"/></linearGradient>
+ <linearGradient id="paper" x2=".4" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#c7ddff"/></linearGradient>
+ <linearGradient id="wing" x2="1" y2=".3"><stop stop-color="#5182ff"/><stop offset="1" stop-color="#153cc6"/></linearGradient>
+ <path id="cloud" d="M0 130a65 65 0 0 1 85-60A95 95 0 0 1 265 55a81 81 0 0 1 94 30a58 58 0 0 1 70 45Z"/>
+</defs>
+<g fill="url(#c)"><use href="#cloud" transform="translate(-125 300) scale(.85)" opacity=".65"/><use href="#cloud" transform="translate(510 180) scale(.95)" opacity=".7"/><use href="#cloud" transform="translate(540 422) scale(1.35)"/><use href="#cloud" transform="translate(-266 475) scale(1.6)"/></g>
+<path d="M-20 574C235 640 379 430 232 432S100 684 448 300" stroke="#fff" stroke-width="3" stroke-dasharray="9 10" fill="none"/>
+<g transform="translate(192 62) rotate(-7 210 146)">
+<path fill="url(#paper)" d="M0 126 459 0 167 208Z"/><path fill="#83aaff" d="M167 208 459 0 199 304Z"/><path fill="#1946b8" d="M199 304 213 220 309 249Z"/><path fill="url(#wing)" d="M213 220 459 0 366 310Z"/><path d="M0 126 459 0 213 220" stroke="white" stroke-width="3" fill="none"/></g>
+<g fill="white"><path id="star" d="m580 12 4 17 17 4-17 4-4 17-4-17-17-4 17-4z"/><use href="#star" transform="translate(-326 259) scale(.85)"/><use href="#star" transform="translate(328 375) scale(.62)"/></g></svg>

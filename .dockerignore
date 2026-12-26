@@ -1,0 +1,13 @@
+**
+!pyproject.toml
+!uv.lock
+!frontend/
+!frontend/**
+!src/
+!src/testpilot/
+!src/testpilot/*.py
+!scripts/
+!scripts/*.py
+
+!src/testpilot/**/
+!src/testpilot/**/*.py

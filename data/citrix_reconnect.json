@@ -1,0 +1,22 @@
+{
+  "case": {
+    "caswid": "DEMO-CWA-001",
+    "module": "Citrix/CWA",
+    "summary": "验证有线网络恢复后的 Citrix 会话重连",
+    "precondition": "瘦客户机已经通过安装盘刷入目标 eLux 版本，连接服务器网线，Citrix 会话已登录。",
+    "steps": "在会话内打开文档并记录未保存的文本。拔下服务器网线，观察会话状态。重新接入网线，确认有线网络恢复。核对原会话和文档内容。若异常，记录提示信息和发生时间。",
+    "expected_result": "网络恢复后原会话自动重连，未保存的文本仍可见。"
+  },
+  "example_output": {
+    "caswid": "DEMO-CWA-001",
+    "difficulty": "中等",
+    "difficulty_reason": "需要观察断线前后两个状态，并核实会话与文档内容是否延续。",
+    "requirements": [
+      {"skill":"Citrix/CWA","kind":"核心","minimum":"L2","source":"expected_result","quote":"原会话自动重连","reason":"需要辨认原会话是否恢复，不能只看登录界面是否出现。"},
+      {"skill":"Network","kind":"核心","minimum":"L2","source":"steps","quote":"确认有线网络恢复","reason":"需要区分网络恢复和应用会话恢复。"},
+      {"skill":"A05","kind":"核心","minimum":"L2","source":"steps","quote":"核对原会话和文档内容","reason":"按明确步骤独立操作并核对前后状态。"},
+      {"skill":"A06","kind":"辅助","minimum":"L2","source":"steps","quote":"记录提示信息和发生时间","reason":"异常时需提供可复核的现象和时间。"}
+    ],
+    "questions": ["判定自动重连超时的等待时长是多少？"]
+  }
+}

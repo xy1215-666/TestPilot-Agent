@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>TestPilot · 测试协作平台</title>
+    <link rel="stylesheet" href="/app/styles.css?v=1112" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="mark" viewBox="0 0 40 40">
+        <rect width="40" height="40" rx="12" fill="#345ffa" />
+        <path fill="#a4d7ff" d="M7 18 33 7 17 32 15 22Z" />
+        <path fill="white" d="M7 18 33 7 15 22zm10 7L33 7l-7 24z" />
+      </symbol>
+    </svg>
+    <div id="roleGate" class="gate">
+      <section class="welcome">
+        <div class="brand">
+          <svg><use href="#mark" /></svg>TestPilot
+        </div>
+        <div class="intro">
+          <span class="tag">eLux 测试协作平台</span>
+          <h1>从用例分配<br />到测试交付</h1>
+          <p>让每位成员清楚任务，让每次反馈都有回应。</p>
+        </div>
+        <img src="/app/flight.svg" alt="" />
+      </section>
+      <section class="signin">
+        <div class="gate-card">
+          <div class="brand">
+            <svg><use href="#mark" /></svg>TestPilot
+          </div>
+          <h1>欢迎回来</h1>
+          <p>选择角色，登录你的工作台</p>
+          <div class="role-buttons">
+            <button data-role="mentor">带教端</button
+            ><button data-role="student">学生端</button>
+          </div>
+          <form id="loginBox">
+            <label
+              >账号<input id="loginUser" autocomplete="username" required
+            /></label>
+            <label
+              ><span id="credential">密码</span
+              ><input
+                id="loginPass"
+                autocomplete="current-password"
+                type="password"
+                required
+            /></label>
+            <button type="submit" class="primary" id="loginBtn">
+              登录工作台　→
+            </button>
+            <p id="loginMsg" role="alert" class="danger"></p>
+          </form>
+        </div>
+      </section>
+    </div>
+    <main id="app" class="hidden">
+      <aside id="sidebar">
+        <div class="brand">
+          <svg><use href="#mark" /></svg>TestPilot
+        </div>
+        <nav id="nav"></nav>
+        <div class="account">
+          <span class="avatar" id="avatar"></span>
+          <div><b id="roleLabel"></b><small id="roleTitle"></small></div>
+          <button id="logout" title="退出登录" aria-label="退出登录"></button>
+        </div>
+      </aside>
+      <button id="shade" aria-label="关闭菜单"></button>
+      <section class="content">
+        <header>
+          <button id="toggle" aria-label="展开菜单"></button
+          ><span>eLux 测试协作</span><i> / </i><b id="crumb"></b>
+          <div class="top-actions">
+            <span id="health">连接中</span><span id="modelState" hidden></span
+            ><button id="bell" aria-label="消息中心"></button>
+          </div>
+        </header>
+        <div class="body">
+          <div class="page-head">
+            <h1 id="pageTitle"></h1>
+            <div id="actions"></div>
+          </div>
+          <div id="views" aria-live="polite"></div>
+        </div>
+      </section>
+    </main>
+    <div id="toast" role="status" hidden></div>
+    <script src="/app/workspace.js?v=1112"></script>
+    <script src="/app/review.js?v=1112"></script>
+    <script src="/app/intelligence.js?v=1112"></script>
+    <script src="/app/decisions.js?v=1112"></script>
+    <script src="/app/retrospective.js?v=1112"></script>
+    <script src="/app/app.js?v=1112"></script>
+  </body>
+</html>

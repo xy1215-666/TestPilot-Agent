@@ -1,0 +1,22 @@
+services:
+  testpilot:
+    build: .
+    ports:
+      - "${TESTPILOT_BIND:-127.0.0.1}:${TESTPILOT_PORT:-8000}:8000"
+    environment:
+      TESTPILOT_AUTH_REQUIRED: "1"
+      TESTPILOT_DEV_MODE: "0"
+      TESTPILOT_PROVIDER: ${TESTPILOT_PROVIDER:-offline}
+      TESTPILOT_COMPATIBLE_KEY: ${TESTPILOT_COMPATIBLE_KEY:-}
+      TESTPILOT_MODEL: ${TESTPILOT_MODEL:-}
+      TESTPILOT_LOCAL_URL: ${TESTPILOT_LOCAL_URL:-http://host.docker.internal:11434/v1}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENCODE_API_KEY: ${OPENCODE_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      JIRA_BASE_URL: ${JIRA_BASE_URL:-}
+      JIRA_API_TOKEN: ${JIRA_API_TOKEN:-}
+    volumes:
+      - testpilot_data:/app/data
+volumes:
+  testpilot_data:
