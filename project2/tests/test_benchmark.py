@@ -1,4 +1,4 @@
-from testpilot.benchmark import BenchmarkRequest, evaluate
+from evaluation.benchmark import BenchmarkRequest, evaluate
 
 
 def test_benchmark_detects_correctness_and_completeness():

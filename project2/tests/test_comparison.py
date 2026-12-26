@@ -1,4 +1,4 @@
-from testpilot.v3_experiment import ExperimentRequest, compare
+from evaluation.comparison import ExperimentRequest, compare
 
 
 def test_candidate_passes_regression_gate():

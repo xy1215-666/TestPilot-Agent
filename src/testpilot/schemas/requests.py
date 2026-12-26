@@ -13,10 +13,6 @@ class CaseProfileAnalyzeRequest(BaseModel):
     use_model: bool = False
 
 
-class ChatRequest(BaseModel):
-    message: str = Field(min_length=1, max_length=4000, pattern=r"\S")
-
-
 class AttendanceRequest(BaseModel):
     available_hours: float = Field(ge=0, le=8, strict=True)
 

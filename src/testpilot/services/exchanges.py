@@ -131,7 +131,7 @@ def options(db, fid):
         )
     )
     result["message"] = (
-        f"找到 {len(result['items'])} 组双方均可独立执行的交换，人数配额不变。"
+        f"找到 {len(result['items'])} 组双方均可独立执行的交换，各自任务数不变。"
         if result["items"]
         else (
             "双方能力不同时达标或证据不足，请补充依据或安排指导"

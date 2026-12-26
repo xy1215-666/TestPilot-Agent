@@ -1,6 +1,5 @@
 """Model-assisted ranking only within the approved ability matrix."""
 
-from collections import Counter
 from ..core.inference import choose
 from ..runtime_config import model_status
 from ..audit_service import record
@@ -93,12 +92,8 @@ def enrich(plan, cases, profiles, students, votes):
 def validate_publication(db, rid, plan, result, overrides, reason, notes, actor):
     people = {p["tester_id"] for p in plan["people"]}
     owners = {a.caswid: a.tester_id for a in result.assignments}
-    counts = Counter(owners.values())
-    if not people or len(owners) != len(result.assignments) or set(counts) - people:
+    if not people or len(owners) != len(result.assignments) or set(owners.values()) - people:
         raise ValueError("请核对人员与用例")
-    low, extra = divmod(len(owners), len(people))
-    if any(not low <= counts[t] <= low + bool(extra) for t in people):
-        raise ValueError("人数配额不平衡，请同步交换另一条任务")
     pairs = {(j["caswid"], j["tester_id"]): j for j in plan["judgments"]}
     exceptions = {}
     for code, tid in owners.items():

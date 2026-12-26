@@ -35,3 +35,15 @@ def test_allocator_reports_unapproved_people():
     result, _ = allocate_by_ability(cases, testers, {"C1": case_profile("C1")}, {})
     assert result.unassigned == [("C1", "没有达到核心能力要求且有审核通过画像的候选人")]
     assert "尚未审核通过" in result.warnings[0]
+
+
+def test_only_qualified_person_can_take_more_than_half():
+    cases = [model_types.TestCase(f"C{i}", "测试") for i in range(6)]
+    testers = [model_types.Tester(t, t, frozenset({"all"})) for t in ("T1", "T2")]
+    profiles = {t.tester_id: profile(t.tester_id) for t in testers}
+    profiles["T2"]["dimensions"][2]["level"] = "L1"
+    result, _ = allocate_by_ability(
+        cases, testers, {c.caswid: case_profile(c.caswid) for c in cases}, profiles
+    )
+    assert not result.unassigned
+    assert [a.tester_id for a in result.assignments] == ["T1"] * 6

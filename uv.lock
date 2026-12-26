@@ -1882,10 +1882,14 @@ dependencies = [
     { name = "ortools" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
-    { name = "pytest" },
     { name = "python-multipart" },
     { name = "sqlalchemy" },
     { name = "uvicorn" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
 ]
 
 [package.metadata]
@@ -1900,11 +1904,13 @@ requires-dist = [
     { name = "ortools", specifier = ">=9.15,<10" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
     { name = "pydantic", specifier = ">=2.9" },
-    { name = "pytest", specifier = ">=8.0.0" },
     { name = "python-multipart", specifier = ">=0.0.9" },
     { name = "sqlalchemy", specifier = ">=2,<3" },
     { name = "uvicorn" },
 ]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8.0.0" }]
 
 [[package]]
 name = "tiktoken"

@@ -79,7 +79,7 @@ def solve(
     )
     if votes and len(set(votes.values())) == 1:
         result.warnings.append(
-            "模型对所有候选给出了相同建议，本次按能力规则与名额确定分配"
+            "模型对所有候选给出了相同建议，本次按能力规则与任务分布确定分配"
         )
     if uncertain:
         result.warnings.append(

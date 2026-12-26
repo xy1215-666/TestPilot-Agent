@@ -128,13 +128,12 @@ def allocate_by_ability(
                 )
     # 每条用例流向一位合格学生或未分配出口。递增边成本让同等条件下任务数更均衡。
     from ortools.graph.python import min_cost_flow
-    from math import ceil
 
     if not cases:
         return result, judgments
     people = {t.tester_id: t for t in testers if t.tester_id in eligible_profiles}
     n = len(cases)
-    limit = per_tester if per_tester is not None else ceil(n / max(1, len(people)))
+    limit = per_tester if per_tester is not None else n
     flow = min_cost_flow.SimpleMinCostFlow()
     case_nodes = {c.caswid: i for i, c in enumerate(cases)}
     nodes = {tid: n + i for i, tid in enumerate(sorted(people))}
@@ -151,7 +150,7 @@ def allocate_by_ability(
             judgments[i] = j
         if j.decision in {"适合", "高度适合"}:
             edge = flow.add_arc_with_capacity_and_unit_cost(
-                case_nodes[j.caswid], nodes[j.tester_id], 1, 100 - j.score
+                case_nodes[j.caswid], nodes[j.tester_id], 1, (100 - j.score) * n
             )
             edges[edge] = j
     for node in nodes.values():
@@ -160,8 +159,8 @@ def allocate_by_ability(
                 node,
                 sink,
                 1,
-                (n * 110 if per_tester is None and i >= n // max(1, len(people)) else 0)
-                + i * 2,
+                # 任务数只影响相近候选的排序，不阻止合格者接手更多用例。
+                i * 10,
             )
     for node in case_nodes.values():
         flow.set_node_supply(node, 1)
@@ -198,6 +197,6 @@ def allocate_by_ability(
                 case_profiles[case.caswid].get("difficulty", case.difficulty),
             )
         )
-    if result.unassigned:
+    if result.unassigned and per_tester is not None:
         result.warnings.append(f"自动分配每人最多 {limit} 条，请复核未分配项")
     return result, judgments

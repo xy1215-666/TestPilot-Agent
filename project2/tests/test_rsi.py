@@ -1,4 +1,4 @@
-from testpilot.rsi import improvement_suggestion
+from evaluation.rsi import improvement_suggestion
 
 
 def test_rsi_suggests_safe_actions():

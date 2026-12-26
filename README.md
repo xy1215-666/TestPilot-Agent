@@ -1,10 +1,25 @@
 # TestPilot · 能力驱动的测试用例分配
 
+## 两个项目的边界
+
+项目一负责给当前版本分配任务。项目二负责离线判断分配策略是否有效。两者在同一仓库中独立运行，不共享数据库。项目一无需安装或启动项目二。
+
+| 场景 | 归属 |
+|---|---|
+| 导入用例、生成试卷、审核学生画像 | 项目一 |
+| 生成分配、解释匹配、带教发布、反馈和换人 | 项目一 |
+| 根据执行证据调整某位学生的能力等级 | 项目一 |
+| 对照标准答案评测分配结果、对比策略、查看实验历史和改进建议 | [项目二](project2/README.md) |
+
+带教端提供工作台、版本管理、学生管理、智能分配和反馈处理。执行报告和版本复盘位于版本管理，能力测评位于学生管理。学生端提供我的任务、我的测评和我的能力，反馈记录位于我的任务。两端均从右上角铃铛进入消息中心。
+
+进入智能分配，点击「开始智能分配」生成预览。默认使用本地能力规则，可在分配选项里勾选模型辅助。合格人员之间兼顾任务数量，不强制均分。带教复核后发布。旧阶段文档仅记录当时行为。
+
 ## 当前协作版
 
 首次运行需要 Python 3.11+ 和 uv。在项目根目录执行 `uv sync`，然后运行 `start_testpilot.bat`。本地演示账号仅供开发使用，公开部署请参考 [部署说明](DEPLOYMENT.md)。仓库包含模拟数据与模板，不包含运行数据库、附件和模型权重。
 
-[第十一、十二阶段 · 版本复盘、对话助手与交付检查](docs/stages-11-12.md)
+[第十一、十二阶段 · 版本复盘与交付检查](docs/stages-11-12.md)
 
 [第九、十阶段 · 分配审核与反馈交换](docs/stages-9-10.md)
 
@@ -14,7 +29,7 @@
 
 [产品需求文档](docs/PRD.md)
 
-当前新流程从单条用例画像开始。项目根目录运行以下命令。
+以下为开发调试示例，日常使用无需执行。项目根目录运行以下命令。
 
     uv run src/testpilot/case_analysis.py
     uv run src/testpilot/case_analysis.py --live
@@ -96,28 +111,6 @@ CP-SAT 在每天的候选人中排除请假和设备不匹配者。第一目标�
 
 预览只保存在当前进程，最多 100 份，15 分钟过期。请使用单进程本地演示。尚无身份认证，原有直接分配和换人 API 仍可直接写入，不应开放到公网。
 
-## V0.3 学习 LangGraph
+## 任务型 Agent
 
-在项目根目录用 PowerShell 运行以下命令。演示使用临时 SQLite、真实调度器和固定的模拟模型，不联网调用模型。
-
-    $env:PYTHONPATH="src"
-    python -m testpilot.agent_demo
-    python -m pytest tests/test_agent.py -q
-
-建议先读 agent_demo.py，再读 agent.py。AgentState 存储本次消息、执行步骤和预览。model 节点提出调用请求，tools 节点检查白名单、运行 Python 函数并追加 ToolMessage。条件边根据 tool_calls 决定执行工具还是结束，每个请求最多调用六次工具。不同请求之间暂不保留对话。
-
-真实模型模式需要在本机环境配置 OPENCODE_API_KEY，默认使用 OpenCode Go 和 deepseek-v4.1-flash，可用 TESTPILOT_MODEL 覆盖。消息和所查询的数据会发给模型服务，请用脱敏数据。不要提交密钥。
-
-    python -m uvicorn testpilot.api:app --app-dir src
-
-打开 http://127.0.0.1:8000/docs ，向 POST /agent/chat 发送 {"message":"查询 Alpha1 批次的完成情况"}。响应中 answer 为模型回复，steps 为实际调用顺序，preview 为待审核方案或 null。预览编号只供客户端调用已有确认接口，模型工具列表不包含确认操作。原管理接口仍无身份认证，限本地使用。
-
-### OpenCode Go 实机演示
-
-在项目根目录的 PowerShell 终端运行。未设置 OPENCODE_API_KEY 时请在本机隐藏提示处输入新密钥。
-
-    uv run src/testpilot/agent_demo.py --live --provider opencode
-
-opencode 和 opencode-go 均使用 Go 的 Chat Completions 接口 https://opencode.ai/inference/go/openai/v1/chat/completions 。默认模型 deepseek-v4.1-flash，若配置过 TESTPILOT_MODEL 会优先使用该值。省略 --live 为离线演示。使用 Go 时请核对工作区的 Use balance 设置，程序不会自动切换到 Console。
-
-旧的按量计费接口需显式选择 --provider opencode-console，OpenAI 直连用 --provider openai 和 OPENAI_API_KEY。FastAPI 通过 TESTPILOT_PROVIDER 选择，默认 opencode。
+[工作流](src/testpilot/workflow.py) 使用 LangGraph 编排版本检查、分配预览和反馈建议。前端直接从智能分配和反馈处理触发。为兼容已有业务调用，保留 `POST /releases/{rid}/assistant`，仅接受 `preview` 和 `feedback` 两种操作，不提供聊天。发布和转交仍需带教确认。

@@ -1,6 +1,8 @@
 # TestPilot 第六至八阶段交付说明
 
-双击项目根目录的 start_testpilot.bat 或 start_testpilot_v2.bat。两者都指向 http://127.0.0.1:8001/app/ 和 data/testpilot_collab.db。旧数据库 testpilot_v02.db 独立保留。开发启动器只监听本机，开启身份验证并启用演示账号。
+> 历史阶段记录。当前导航、分配约束和项目边界见[使用说明](../README.md)。
+
+双击项目根目录的 start_testpilot.bat，指向 http://127.0.0.1:8001/app/ 和 data/testpilot_collab.db。旧数据库 testpilot_v02.db 独立保留。开发启动器只监听本机，开启身份验证并启用演示账号。
 
 ## 第六阶段 · 服务和数据
 

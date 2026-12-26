@@ -162,14 +162,13 @@ async function enter(u) {
     role === "mentor"
       ? {
           home: "工作台",
-          cases: "版本与用例",
+          cases: "版本管理",
           exam: "能力测评",
-          profiles: "学生与画像",
-          plan: "分配审核",
-          feedback: "学生反馈",
+          profiles: "学生管理",
+          plan: "智能分配",
+          feedback: "反馈处理",
           report: "执行报告",
           review: "版本复盘",
-          bench: "评测历史",
         }
       : {
           tasks: "我的任务",
@@ -183,7 +182,7 @@ async function enter(u) {
   $("roleTitle").textContent = role === "mentor" ? "带教端" : "学生端";
   brandNav();
   rid = Number(sessionStorage.release) || undefined;
-  for (const k in menu) on("nav-" + k, () => show(k));
+  for (const k in menu) if ($("nav-" + k)) on("nav-" + k, () => show(k));
   await show(Object.keys(menu)[0]);
   refreshInbox();
   setInterval(refreshInbox, 12000);
@@ -193,10 +192,7 @@ async function show(k = page) {
   document.body.classList.remove("expanded");
   document.body.dataset.view = k;
   $("actions").innerHTML = "";
-  $("crumb").textContent = menu[k];
-  window.scrollTo(0, 0);
-  $("pageTitle").textContent = menu[k];
-  for (const key in menu) $("nav-" + key).classList.toggle("active", key === k);
+  sectionNav(k);
   V.innerHTML = "<p>正在加载…</p>";
   try {
     if (role === "student")
@@ -231,7 +227,6 @@ async function show(k = page) {
       feedback,
       report,
       review,
-      bench,
       inbox,
     }[k]();
     if ($("version"))
@@ -855,34 +850,30 @@ async function plan() {
       on("trail" + i, () => decisionHistory(a));
       if ($("change" + i)) on("change" + i, () => edit(a));
     });
-    await assistantPanel();
     return;
   }
   V.innerHTML += box(
     "能力分配",
     row(
       list.length + " 条用例 · 仅已审核的学生参与",
-      btn("run", "生成分配预览"),
-      btn("assistedPlan", "模型辅助匹配"),
+      btn("run", "开始智能分配"),
+      '<details><summary>分配选项</summary><label><input type="checkbox" id="assistedPlan"> 使用模型辅助匹配（可选，默认仅使用本地规则）</label></details>',
       '<span id="matchProgress" role="status"></span>',
     ) + '<div id="draft"></div>',
   );
-  await assistantPanel();
   const url = rel(),
     cacheKey = "plan:" + me + url;
   const saved = sessionStorage.getItem(cacheKey);
-  on("run", () => renderPlan(false));
-  on("assistedPlan", async () => {
-    if (!(await modelReady())) return;
-    const output = $("matchProgress"),
-      other = $("run");
-    other.disabled = true;
-    output.textContent =
-      "正在按每组最多 10 条用例匹配，可能需要几分钟。请保留此页。";
+  on("run", async () => {
+    const ai = $("assistedPlan").checked;
+    const output = $("matchProgress"), button = $("run");
+    button.disabled = true;
     try {
-      await renderPlan(false, true);
+      if (ai && !(await modelReady())) return;
+      output.textContent = ai ? "正在分批匹配，请保留此页…" : "正在生成预览…";
+      await renderPlan(false, ai);
     } finally {
-      other.disabled = false;
+      button.disabled = false;
       output.textContent = "";
     }
   });
@@ -896,9 +887,9 @@ async function plan() {
       ? { preview: await post(url + "/resume", { preview_id: last.key }) }
       : ai
         ? { preview: await post(url + "/assisted-preview") }
-        : await runAgent("preview");
+        : await post(url + "/assistant", { mode: "preview" });
     if (page !== "plan" || rel() !== url) return;
-    if (!response.preview) return;
+    if (!response.preview) throw Error(response.answer || "请先检查用例与学生画像");
     const p = response.preview,
       assigned = new Map(p.assignments.map((a) => [a.caswid, a.tester_id])),
       missing = new Map(p.unassigned);
@@ -958,8 +949,8 @@ async function plan() {
         p.people
           .map((t) => t.name + " " + (counts.get(t.tester_id) || 0))
           .join(" / ");
-      $("confirmPlan").disabled =
-        !capacityView(p, list, counts) || counts.has("") || !list.length;
+      capacityView(p, list, counts);
+      $("confirmPlan").disabled = !p.people.length || counts.has("") || !list.length;
       if ($("statusPick").value) $("search").oninput();
       sessionStorage.setItem(
         cacheKey,
@@ -1299,17 +1290,6 @@ async function report() {
     download(rel() + "/export", "TestPilot-" + stage().version + ".xlsx"),
   );
 }
-async function bench() {
-  V.innerHTML = box(
-    "评测历史",
-    table(
-      "实验 日期 建议",
-      (await api("/benchmarks/experiments")).map((x) =>
-        [x.name, x.created_at, x.recommendation].map(esc),
-      ),
-    ),
-  );
-}
 document.querySelectorAll("[data-role]").forEach(
   (b) =>
     (b.onclick = () => {
@@ -1355,12 +1335,12 @@ $("modelState").textContent = "本地规则分配";
 if (token) safe(async () => enter(await api("/auth/me")))();
 
 async function refreshInbox() {
-  if (!token || !$("nav-inbox")) return;
+  if (!token || !$("bell")) return;
   try {
     const { unread: count } = await api("/inbox");
     $("bell").classList.toggle("unread", !!count);
-    $("nav-inbox").querySelector("span").textContent =
-      "消息中心" + (count ? " · " + count : "");
+    $("bell").title = count ? "消息中心 · " + count + " 条未读" : "消息中心";
+    $("bell").setAttribute("aria-label", $("bell").title);
   } catch {
     /* 离线时保留上次读数 */
   }
@@ -1426,38 +1406,4 @@ async function observations(path, a) {
         $("observation").scrollIntoView();
       });
   });
-}
-async function assistantPanel() {
-  const m = await api("/system/model-status");
-  V.insertAdjacentHTML(
-    "afterbegin",
-    box(
-      "分配助手",
-      row(
-        btn("inspect", "检查版本"),
-        m.configured
-          ? `<label><input type="checkbox" data-provider="${esc(m.provider)}" id="useModel"> 使用 ${esc(m.model)} 选择后续建议</label>`
-          : "本地分析 · 不发送数据",
-      ) + '<div id="analysis"></div>',
-    ),
-  );
-  $("inspect").closest(".box").classList.add("agent");
-  on("inspect", () => runAgent("inspect"));
-  dialoguePanel(m);
-}
-async function runAgent(mode) {
-  const use_model = Boolean($("useModel")?.checked);
-  if (
-    use_model &&
-    $("useModel").dataset.provider !== "qwen-cpu" &&
-    !confirm("将发送本版统计数字给已配置模型，外部服务可能计费。继续吗？")
-  )
-    throw Error("已取消");
-  const out = await post(rel() + "/assistant", { mode, use_model });
-  $("analysis").innerHTML =
-    `<p class="muted">${esc(out.steps.join(" → "))}</p><p>${esc(out.answer)}</p>` +
-    (out.commentary
-      ? "<p>模型建议　" + esc(out.commentary) + "</p>"
-      : esc(out.model_error));
-  return out;
 }

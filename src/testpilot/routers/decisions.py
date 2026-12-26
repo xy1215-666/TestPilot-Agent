@@ -21,7 +21,7 @@ def register(app, database, tools):
             if not db.execute(
                 "SELECT 1 FROM release_requirements WHERE release_id=?", (rid,)
             ).fetchone():
-                batch(db, rid, "分配助手")
+                batch(db, rid, "智能分配")
         try:
             return tools.preview_allocation(rid, "assisted")
         except ValueError as e:

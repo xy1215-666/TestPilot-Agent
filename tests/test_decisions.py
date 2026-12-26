@@ -75,15 +75,18 @@ def test_assisted_and_audit(team, monkeypatch):
     body = dict(preview_id=p["preview_id"])
     assert c.post(base + "/resume", json=body).json()["judgments"] == p["judgments"]
     a = p["assignments"][0]
-    bad = {a["caswid"]: "T01" if a["tester_id"] == "T02" else "T02"}
-    assert (
-        c.post(
-            base + "/confirm", json=dict(**body, overrides=bad, reason="偏好")
-        ).status_code
-        == 409
-    )
+    target = "T01" if a["tester_id"] == "T02" else "T02"
+    change = {a["caswid"]: target}
+    invalid = dict(**body, overrides={a["caswid"]: "unknown"}, reason="未知人员")
+    assert c.post(base + "/confirm", json=invalid).status_code == 409
     assert not c.get(base + "/assignments").json()["items"]
-    assert c.post(base + "/confirm", json=body).is_success
+    updated = dict(**body, overrides=change, reason="能力匹配")
+    assert c.post(base + "/confirm", json=updated).is_success
+    owners = {
+        item["caswid"]: item["tester_id"]
+        for item in c.get(base + "/assignments").json()["items"]
+    }
+    assert len(owners) == 12 and owners[a["caswid"]] == target
     trail = c.get(base + "/decisions?caswid=0").json()["items"]
     assert len(trail[0]["judgments"]) == 2 and trail[0]["judgments"][0]["profile_id"]
 

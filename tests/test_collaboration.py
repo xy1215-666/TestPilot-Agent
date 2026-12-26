@@ -127,9 +127,9 @@ def test_feedback_transaction_and_model_fallback(team):
     fid = c.get("/feedback").json()["items"][0]["id"]
     response = c.post(
         base + "/assistant",
-        json={"mode": "feedback", "feedback_id": fid, "use_model": True},
+        json={"mode": "feedback", "feedback_id": fid},
     ).json()
-    assert response["model_error"]
+    assert response["steps"][-1] == "筛选能力达标的接手人"
     new = response["recommendations"][0]["tester_id"]
     preview = c.post(
         endpoint + "/preview", json={"new_tester_id": new, "reason": "已核实"}

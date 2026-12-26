@@ -1,32 +1,21 @@
-"""LangGraph 编排。决策工具只读或生成预览，对话工具仅按版本查询，外部模型路由显式开启。"""
+"""LangGraph 编排版本检查、能力分配预览和反馈建议。"""
 
-import json
 from typing import Literal, TypedDict
 
 from fastapi import HTTPException
 from langgraph.graph import END, START, StateGraph
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict
 
 from .ability_service import _approved_tester_profiles
-from .agent import configured_model
 from .db import session
 from .feedback_service import recommend_exchange
-from .runtime_config import model_status
 from .v2_report import release_summary
 
 
-class Context(BaseModel):
-    feedback_id: int | None = None
-    code: str | None = None
-    tid: str | None = None
-
-
 class Action(BaseModel):
-    question: str = Field(default="", max_length=500)
-    context: Context | None = None
-    mode: Literal["inspect", "preview", "feedback", "dialogue"] = "inspect"
+    model_config = ConfigDict(extra="forbid")
+    mode: Literal["preview", "feedback"]
     feedback_id: int | None = None
-    use_model: bool = False
 
 
 class State(TypedDict, total=False):
@@ -37,11 +26,6 @@ class State(TypedDict, total=False):
     answer: str
     preview: dict
     recommendations: list[dict]
-    commentary: str
-    model_error: str
-    destination: str
-    context: dict
-    intent: str
 
 
 def register(app, database, tools):
@@ -91,7 +75,7 @@ def register(app, database, tools):
             ).fetchone():
                 from .services.analysis import batch
 
-                batch(db, rid, "分配助手")
+                batch(db, rid, "智能分配")
         p = tools.preview_allocation(rid, "ability")
         return dict(
             preview=p,
@@ -122,85 +106,11 @@ def register(app, database, tools):
                 answer=f"找到 {len(candidates)} 位能力达标的候选人。请带教核实情况后决定是否换人。",
             )
 
-    def options(c):
-        if not c["cases"]:
-            return ["检查 Excel 必填列，导入后新建版本。", "核实当前版本是否选对。"]
-        if c["assigned"]:
-            actions = [
-                "在执行报告中核对完成进度和缺陷记录。",
-                "检查任务详情与执行证据。",
-            ]
-            if c["feedback"]:
-                actions.insert(0, "优先处理学生反馈，再决定是否转交任务。")
-            return actions
-        if not c["approved"]:
-            return [
-                "核对测评提交情况，完成初评和画像审核。",
-                "确认学生已收到试卷，提醒未交卷的学生。",
-            ]
-        if c.get("unassigned"):
-            return [
-                "逐项检查缺少的能力证据，不要强行发布。",
-                "核对合格人员名额，并为人工调整填写依据。",
-            ]
-        if "unassigned" in c:
-            return [
-                "对照能力要求复核执行人，再确认发布。",
-                "核对各人任务数量与匹配依据后再发布。",
-            ]
-        return [
-            "生成分配预览，核对未分配原因和匹配等级。",
-            "在批量分配前复核高难度用例的能力要求。",
-        ]
-
-    def explain(s):
-        if not s["action"].use_model:
-            return {}
-        try:
-            provider = model_status().provider
-            c = s["counts"]
-            prompt = f"测试版本共{c['cases']}条，已分配{c['assigned']}条，已完成{c['completed']}条，待处理反馈{c['feedback']}条，审核通过{c['approved']}人。"
-            if "unassigned" in c:
-                prompt += f"预览未分配{c['unassigned']}条。"
-            choices = dict(zip("ABC", options(c)))
-            prompt += (
-                "按当前情况选择最有用的带教建议，只回复一个大写字母。"
-                + json.dumps(choices, ensure_ascii=False)
-            )
-            if provider == "qwen-cpu":
-                from .local_inference import explain as local_explain
-
-                key = local_explain(
-                    json.dumps(
-                        dict(prompt=prompt, options=list(choices)), ensure_ascii=False
-                    )
-                )
-            else:
-                model = app.state.agent_model or configured_model(provider=provider)
-                if model is None:
-                    raise ValueError()
-                key = model.bind(max_tokens=12).invoke([("user", prompt)]).text.strip()
-            if key not in choices:
-                raise ValueError()
-            return dict(
-                commentary=choices[key], steps=s["steps"] + ["模型选择后续建议"]
-            )
-        except Exception:
-            return dict(model_error="模型未配置或请求失败，保留本地分析结果")
-
-    from .services.dialogue import answer
-
-    def dialogue(s):
-        return answer(database, s["rid"], s["action"])
-
     graph = StateGraph(State)
-    graph.add_node("dialogue", dialogue)
-    graph.add_edge("dialogue", END)
     for name, fn in [
         ("check", inspect),
         ("match", allocate),
         ("suggest", recommend),
-        ("explain", explain),
     ]:
         graph.add_node(name, fn)
     graph.add_edge(START, "check")
@@ -208,19 +118,16 @@ def register(app, database, tools):
         "check",
         lambda s: s["action"].mode,
         {
-            "inspect": "explain",
             "preview": "match",
             "feedback": "suggest",
-            "dialogue": "dialogue",
         },
     )
-    graph.add_edge("match", "explain")
-    graph.add_edge("suggest", "explain")
-    graph.add_edge("explain", END)
+    graph.add_edge("match", END)
+    graph.add_edge("suggest", END)
     runner = graph.compile()
 
     @app.post("/releases/{rid}/assistant")
-    def assistant(rid: int, action: Action):
+    def allocation_workflow(rid: int, action: Action):
         try:
             return runner.invoke({"action": action, "rid": rid})
         except ValueError as exc:

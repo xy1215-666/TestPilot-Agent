@@ -8,7 +8,6 @@ const paths = {
     "M13 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M8 3a4 4 0 1 0 .01 0M16 4a4 4 0 0 1 0 7m1 4q5 0 5 6",
   review: "M5 3h14v18H5zM8 8h8M8 12h8M8 16h5",
   report: "M4 3v17h17M9 15V9m5 6V5m5 10v-4",
-  bench: "M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l4 2",
   inbox: "M3 17h18l-2-3V9a7 7 0 0 0-14 0v5zM10 21h4",
   tasks: "M3 6l2 2 3-4m3 2h10M3 13l2 2 3-4m3 2h10M4 20h3m4 0h10",
   check: "M21 12a9 9 0 1 1-9-9q3 0 5 1M8 11l4 4 9-10",
@@ -25,14 +24,9 @@ function icon(k) {
   return `<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[k]}"/></svg>`;
 }
 function brandNav() {
-  const groups =
-    role === "mentor"
-      ? [
-          ["工作空间", "home", "cases", "plan", "feedback", "report", "review"],
-          ["团队管理", "profiles", "exam"],
-          ["更多", "inbox", "bench"],
-        ]
-      : [["个人空间", "tasks", "feedback", "exam", "profiles", "inbox"]];
+  const groups = role === "mentor"
+    ? [["工作空间", "home", "cases", "profiles", "plan", "feedback"]]
+    : [["个人空间", "tasks", "exam", "profiles"]];
   $("nav").innerHTML = groups
     .map(
       ([group, ...keys]) =>
@@ -95,7 +89,7 @@ async function home() {
   ];
   const quick = [
     ["cases", "导入用例"],
-    ["plan", "分配审核"],
+    ["plan", "智能分配"],
     ["exam", "发布测评"],
     ["profiles", "管理学生"],
   ];
@@ -141,12 +135,12 @@ function progress(s) {
   return table(
     "执行人 任务数 已完成 完成进度",
     s.people.map((p, i) => {
-      const percent = Math.round((p.completed / p.assigned) * 100);
+      const percent = p.assigned ? Math.round((p.completed / p.assigned) * 100) : 0;
       return [
         `<span class="user hue${i % 4}"><i>${esc(p.name.slice(-1))}</i>${esc(p.name)}</span>`,
         p.assigned,
         p.completed,
-        `<div class="bar"><progress value="${p.completed}" max="${p.assigned}"></progress>${percent}%</div>`,
+        `<div class="bar"><progress value="${p.completed}" max="${p.assigned || 1}"></progress>${percent}%</div>`,
       ];
     }),
   );
@@ -233,4 +227,27 @@ function search() {
   if (pick) pick.onchange = update;
   if ($("statusPick")) $("statusPick").onchange = update;
   update();
+}
+
+function sectionNav(key) {
+  const sections = role === "mentor"
+    ? [
+        { cases: "版本与用例", report: "执行报告", review: "版本复盘" },
+        { profiles: "学生与画像", exam: "能力测评" },
+      ]
+    : [{ tasks: "任务列表", feedback: "反馈记录" }];
+  const tabs = sections.find((group) => Object.hasOwn(group, key));
+  const parent = tabs ? Object.keys(tabs)[0] : key;
+  $("pageTitle").textContent = menu[parent];
+  $("crumb").textContent = tabs ? menu[parent] + " / " + tabs[key] : menu[key];
+  document.querySelectorAll("#nav button").forEach((b) =>
+    b.classList.toggle("active", b.id === "nav-" + parent),
+  );
+  const bar = $("sections");
+  bar.hidden = !tabs;
+  bar.innerHTML = Object.entries(tabs || {}).map(([id, label]) =>
+    `<button data-section="${id}" aria-pressed="${id === key}">${label}</button>`,
+  ).join("");
+  for (const button of bar.children)
+    button.onclick = () => show(button.dataset.section);
 }

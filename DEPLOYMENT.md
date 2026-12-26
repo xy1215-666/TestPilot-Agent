@@ -2,7 +2,7 @@
 
 ## 当前入口
 
-- 双击 [start_testpilot_v2.bat](start_testpilot_v2.bat)，浏览器打开 [协作版](http://127.0.0.1:8001/app/)。当前机器已经启动。使用本地带教账号和学生邀请码登录。
+- 双击 [start_testpilot.bat](start_testpilot.bat)，浏览器打开 [协作版](http://127.0.0.1:8001/app/)。当前机器已经启动。使用本地带教账号和学生邀请码登录。
 - 协作版使用 data/testpilot_collab.db，首次部署从 data/backups/testpilot-20261226-122958.db 复制，已有 72 条任务。data/testpilot_v02.db 是原服务使用的库。两者互相独立，后续请统一使用新版。原服务的静态页面可能已更新而后端仍在运行旧代码。
 - BAT 启动的是本机开发环境。不要向公网开放演示账号。首次从其他机器检出仓库时，数据库和模型均不随 Git 分发。
 

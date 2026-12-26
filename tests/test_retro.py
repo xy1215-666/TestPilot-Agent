@@ -110,21 +110,12 @@ def test_review_ownership(team):
     assert c.get(P).json()["people"][0]["assigned"] == 1
 
 
-def test_agent(team):
-    c = team
-
-    def ask(question, **kwargs):
-        return c.post(
-            R + "/assistant", json=dict(mode="dialogue", question=question, **kwargs)
-        ).json()
-
-    x = ask("A 为什么分给他")
-    assert x["context"]["code"] == "A" and x["intent"] == "assignment"
-    y = ask("他的能力如何", context=x["context"])
-    assert "L3" in y["answer"]
-    assert "需要在对应页面确认" in ask("确认发布")["answer"]
-    assert ask("交付检查", use_model=True)["intent"] == "release"
-    assert not c.get(P).json()["archive"]
+def test_no_chat_routes(team):
+    assert team.post("/agent/chat", json={"message": "查询版本"}).status_code == 404
+    for mode in ("dialogue", "preview"):
+        payload = {"mode": mode, "question": "查询版本"}
+        assert team.post(R + "/assistant", json=payload).status_code == 422
+    assert not team.get(P).json()["archive"]
 
 
 def test_review_roles(team, monkeypatch):

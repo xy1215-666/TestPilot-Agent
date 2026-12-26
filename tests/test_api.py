@@ -28,3 +28,15 @@ def test_frontend_entry(tmp_path):
     response = client.get('/app/')
     assert response.status_code == 200
     assert 'TestPilot' in response.text
+
+
+def test_business_app_excludes_experiments(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "business.db"
+    app = create_app(str(path))
+    assert not any(route.startswith("/benchmarks") for route in app.openapi()["paths"])
+    with sqlite3.connect(path) as db:
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "assignments" in tables
+    assert not any(name.startswith("benchmark_") for name in tables)

@@ -140,7 +140,7 @@ class Postgres:
             "last_insert_rowid()", str(self.last_id or "NULL")
         )
         returning = re.match(
-            r"INSERT INTO (assessments|assessment_submissions|assessment_gradings|releases|execution_results|case_profiles|execution_evidence|benchmark_runs|benchmark_experiments|analysis_history)\b",
+            r"INSERT INTO (assessments|assessment_submissions|assessment_gradings|releases|execution_results|case_profiles|execution_evidence|analysis_history)\b",
             sql,
             re.I,
         )

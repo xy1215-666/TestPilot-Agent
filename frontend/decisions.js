@@ -53,10 +53,6 @@ async function decisionHistory(a) {
 
 function capacityView(p, list, counts) {
   const quotas = p.people.map((x) => counts.get(x.tester_id) || 0);
-  const balanced =
-    quotas.length && Math.max(...quotas) - Math.min(...quotas) <= 1;
-  const low = Math.floor(list.length / Math.max(p.people.length, 1));
-  const high = Math.ceil(list.length / Math.max(p.people.length, 1));
   const modules = new Map();
   list.forEach((c, i) => {
     const id = $("who" + i).value;
@@ -66,10 +62,7 @@ function capacityView(p, list, counts) {
     m.set(k, (m.get(k) || 0) + 1);
   });
   $("quotas").innerHTML =
-    `<p>每人 ${low}${low === high ? "" : "–" + high} 条 · ${p.judgments.length} 项匹配 · ${esc(p.model || "本地规则")}</p>` +
-    (!balanced
-      ? '<p class="danger">名额失衡，请将超额学生的任务调给名额不足的学生。</p>'
-      : "") +
+    `<p>${p.judgments.length} 项匹配 · ${esc(p.model || "本地规则")} · 可按能力调整任务数，无需均分</p>` +
     "<details><summary>按学生查看模块分布</summary>" +
     table(
       "学生 任务 模块",
@@ -82,7 +75,6 @@ function capacityView(p, list, counts) {
       ]),
     ) +
     "</details>";
-  return balanced;
 }
 
 async function swapDrawer(a) {

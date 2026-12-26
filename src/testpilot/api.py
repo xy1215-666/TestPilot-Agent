@@ -15,9 +15,6 @@ from .feedback_service import recommend_exchange
 from .v2_service import add_execution_evidence, profile_history, review_profile
 from .profile_update import ProfileUpdateProposal, propose_update
 from .v2_report import export_release, release_summary
-from .benchmark import BenchmarkRequest, evaluate
-from .rsi import improvement_suggestion
-from .v3_experiment import ExperimentRequest, compare
 from .runtime_config import model_status
 from .jira_service import fetch_jira_cases
 from .audit_service import list_logs
@@ -42,7 +39,6 @@ from .db import import_cases
 
 from .schemas.requests import (
     CaseProfileAnalyzeRequest,
-    ChatRequest,
     AttendanceRequest,
     ReleaseRequest,
     Confirmation,
@@ -96,7 +92,6 @@ def create_app(database: str | None = None) -> FastAPI:
     from . import workflow
 
     workflow.register(app, database, tools)
-    app.state.agent_model = None
     app.state.case_profile_model = None
     app.state.case_profile_example = None
     app.state.assessment_model = None
@@ -413,27 +408,6 @@ def create_app(database: str | None = None) -> FastAPI:
         except (ValueError, ValidationError) as error:
             raise HTTPException(422, str(error)) from error
 
-    @app.post("/agent/chat")
-    def agent_chat(request: ChatRequest):
-        from .agent import chat, configured_model, AgentError, describe_error
-        from openai import OpenAIError
-
-        try:
-            model = app.state.agent_model or configured_model(
-                provider=os.getenv("TESTPILOT_PROVIDER", "offline")
-            )
-            if model is None:
-                raise HTTPException(
-                    503, "请为当前服务配置 OPENAI_API_KEY 或 OPENCODE_API_KEY"
-                )
-            return chat(model, tools, request.message)
-        except PermissionError as exc:
-            raise HTTPException(403, str(exc)) from exc
-        except AgentError as exc:
-            raise HTTPException(502, str(exc)) from exc
-        except OpenAIError as exc:
-            raise HTTPException(502, describe_error(exc)) from None
-
     @app.post("/releases/{release_id}/resume")
     def resume(release_id: int, body: Confirmation):
         from .repositories.previews import restore, saved_plan
@@ -680,70 +654,6 @@ def create_app(database: str | None = None) -> FastAPI:
             },
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
-
-    @app.post("/benchmarks/run")
-    def run_benchmark(request: BenchmarkRequest):
-        result = evaluate(request)
-        with session(database) as connection:
-            row = connection.execute(
-                "INSERT INTO benchmark_runs(name,result_json) VALUES(?,?)",
-                (request.name, json.dumps(result, ensure_ascii=False)),
-            )
-        return {"id": row.lastrowid, **result}
-
-    @app.get("/benchmarks")
-    def benchmark_history():
-        with session(database) as connection:
-            rows = connection.execute(
-                "SELECT id,name,result_json,created_at FROM benchmark_runs ORDER BY id DESC"
-            ).fetchall()
-        return [
-            {
-                "id": row["id"],
-                "name": row["name"],
-                "created_at": row["created_at"],
-                **json.loads(row["result_json"]),
-            }
-            for row in rows
-        ]
-
-    @app.get("/benchmarks/{benchmark_id}/improve")
-    def benchmark_improve(benchmark_id: int):
-        with session(database) as connection:
-            row = connection.execute(
-                "SELECT id,result_json FROM benchmark_runs WHERE id=?", (benchmark_id,)
-            ).fetchone()
-        if not row:
-            raise HTTPException(404, "Benchmark 记录不存在")
-        return improvement_suggestion(
-            {"id": row["id"], **json.loads(row["result_json"])}
-        )
-
-    @app.post("/benchmarks/compare")
-    def compare_benchmark(request: ExperimentRequest):
-        result = compare(request)
-        with session(database) as connection:
-            row = connection.execute(
-                "INSERT INTO benchmark_experiments(name,result_json) VALUES(?,?)",
-                (request.name, json.dumps(result, ensure_ascii=False)),
-            )
-        return {"id": row.lastrowid, **result}
-
-    @app.get("/benchmarks/experiments")
-    def benchmark_experiments():
-        with session(database) as connection:
-            rows = connection.execute(
-                "SELECT id,name,result_json,created_at FROM benchmark_experiments ORDER BY id DESC"
-            ).fetchall()
-        return [
-            {
-                "id": row["id"],
-                "name": row["name"],
-                "created_at": row["created_at"],
-                **json.loads(row["result_json"]),
-            }
-            for row in rows
-        ]
 
     @app.post("/releases/{release_id}/assignments/{caswid}/evidence")
     def execution_evidence(release_id: int, caswid: str, request: EvidenceRequest):
