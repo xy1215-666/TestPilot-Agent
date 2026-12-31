@@ -3,6 +3,9 @@ from .db import connect
 def record_execution(connection, release_id: int, caswid: str, execution_date: str, result: str, comment: str = '', bug_id: str = '', completed: bool = True) -> int:
     assignment=connection.execute('SELECT a.id FROM assignments a JOIN assignment_cases c ON c.assignment_id=a.id WHERE a.release_id=? AND c.caswid=?',(release_id,caswid)).fetchone()
     if not assignment: raise ValueError(f'找不到版本中的分配任务: {caswid}')
+    if result.strip().casefold() == "blocked":
+        result = "Blocked"
+        completed = False
     connection.execute('INSERT INTO execution_results(assignment_id,execution_date,result,comment,bug_id,completed) VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING',(assignment['id'],execution_date,result,comment,bug_id,int(completed)))
     connection.execute('UPDATE assignments SET status=? WHERE id=?',('completed' if completed else 'in_progress',assignment['id']))
     return assignment['id']

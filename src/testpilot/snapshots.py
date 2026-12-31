@@ -1,6 +1,7 @@
 """用例导入区保存最近一批，创建版本时复制为不可变快照。"""
 import json
 from dataclasses import asdict
+from hashlib import sha256
 from .models import TestCase
 
 SCHEMA = """
@@ -25,6 +26,12 @@ SELECT a.id AS assignment_id, c.caswid,
 FROM assignments a JOIN test_cases c ON c.id=a.case_id
 LEFT JOIN release_cases s ON s.release_id=a.release_id AND s.case_id=a.case_id;
 """
+
+
+def staging_revision(cases):
+    """Include the full frozen payload and import order, even for identical case IDs."""
+    data = json.dumps([asdict(c) for c in cases], ensure_ascii=False)
+    return sha256(data.encode()).hexdigest()
 
 
 def stage(connection, cases, ids):

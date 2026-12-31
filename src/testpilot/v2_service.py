@@ -2,6 +2,25 @@ import json
 from .audit_service import record
 
 
+def latest_profile(connection, tester_id, *, approved_only=False):
+    # A decision can change without creating a new profile. Read both IDs together.
+    return connection.execute(
+        """SELECT p.id, p.tester_id, p.profile_json, p.source, p.status, p.created_at,
+                  COALESCE((SELECT MAX(r.id) FROM profile_reviews r
+                            WHERE r.tester_profile_id=p.id), 0) AS review_revision
+           FROM tester_profiles p
+           WHERE p.tester_id=? AND (?=0 OR p.status='approved')
+           ORDER BY p.id DESC LIMIT 1""",
+        (tester_id, int(approved_only)),
+    ).fetchone()
+
+
+def matches_review(row, profile_id, revision):
+    return bool(row) and row["id"] == profile_id and (
+        revision is None or row["review_revision"] == revision
+    )
+
+
 def review_profile(
     connection, tester_id: str, reviewer: str, decision: str, comment: str = ""
 ) -> dict:

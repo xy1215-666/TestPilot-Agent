@@ -12,7 +12,13 @@ from .assessment_service import generate_and_save_assessment
 from .assessment_grading import Submission
 from .grading_service import grade_and_save, save_submission
 from .feedback_service import recommend_exchange
-from .v2_service import add_execution_evidence, profile_history, review_profile
+from .v2_service import (
+    add_execution_evidence,
+    latest_profile as latest_tester_profile,
+    matches_review,
+    profile_history,
+    review_profile,
+)
 from .profile_update import ProfileUpdateProposal, propose_update
 from .v2_report import export_release, release_summary
 from .runtime_config import model_status
@@ -33,6 +39,7 @@ from .db import session, initialize_database
 from .db_service import fetch_cases, save_assignments
 from .execution_service import record_execution
 from .release_service import get_or_create_release
+from .snapshots import staging_revision
 from .report_service import find_release, release_report
 from .excel_io import load_test_cases
 from .db import import_cases
@@ -216,8 +223,13 @@ def create_app(database: str | None = None) -> FastAPI:
             if not cases:
                 raise ValueError("表格没有用例，已保留原导入批次")
             with session(database) as connection:
+                connection.execute("BEGIN IMMEDIATE")
                 count = import_cases(connection, cases)
-            return {"imported": count, "filename": file.filename}
+            return {
+                "imported": count,
+                "filename": file.filename,
+                "staging_revision": staging_revision(cases),
+            }
         except (ValueError, KeyError, BadZipFile) as error:
             raise HTTPException(422, str(error)) from error
         finally:
@@ -260,8 +272,14 @@ def create_app(database: str | None = None) -> FastAPI:
         try:
             cases = fetch_jira_cases(request.jql, request.limit)
             with session(database) as connection:
+                connection.execute("BEGIN IMMEDIATE")
                 count = import_cases(connection, cases)
-            return {"imported": count, "source": "jira", "jql": request.jql}
+            return {
+                "imported": count,
+                "source": "jira",
+                "jql": request.jql,
+                "staging_revision": staging_revision(cases),
+            }
         except (ValueError, httpx.HTTPError) as error:
             raise HTTPException(502, str(error)) from error
 
@@ -299,14 +317,11 @@ def create_app(database: str | None = None) -> FastAPI:
     @app.get("/tester-profiles/{tester_id}")
     def get_tester_profile(tester_id: str, request: Request):
         with session(database) as connection:
-            row = connection.execute(
-                "SELECT id, tester_id, profile_json, source, status, created_at "
-                "FROM tester_profiles WHERE tester_id=? AND (?=0 OR status='approved') ORDER BY id DESC LIMIT 1",
-                (
-                    tester_id,
-                    getattr(request.state, "identity", {}).get("role") == "student",
-                ),
-            ).fetchone()
+            row = latest_tester_profile(
+                connection,
+                tester_id,
+                approved_only=getattr(request.state, "identity", {}).get("role") == "student",
+            )
         if not row:
             raise HTTPException(404, "实习生画像不存在")
         result = dict(row)
@@ -464,15 +479,10 @@ def create_app(database: str | None = None) -> FastAPI:
         try:
             with session(database) as connection:
                 connection.execute("BEGIN IMMEDIATE")
-                if (
-                    request.profile_id
-                    and connection.execute(
-                        "SELECT MAX(id) FROM tester_profiles WHERE tester_id=?",
-                        (tester_id,),
-                    ).fetchone()[0]
-                    != request.profile_id
-                ):
-                    raise HTTPException(409, "画像已更新，请刷新")
+                if request.profile_id is not None or request.review_revision is not None:
+                    row = latest_tester_profile(connection, tester_id)
+                    if not matches_review(row, request.profile_id, request.review_revision):
+                        raise HTTPException(409, "画像已更新，请刷新")
                 return review_profile(
                     connection,
                     tester_id,
@@ -855,15 +865,19 @@ def create_app(database: str | None = None) -> FastAPI:
     @app.get("/test_cases")
     def test_cases(module: str | None = None):
         with session(database) as connection:
-            rows = connection.execute(
-                """
-                SELECT c.caswid,c.summary,c.module,c.priority,c.difficulty,c.execution_version,c.target_device
-                FROM current_cases i JOIN test_cases c ON i.case_id=c.id
-                WHERE (CAST(? AS TEXT) IS NULL OR c.module=?) ORDER BY c.caswid
-            """,
-                (module, module),
-            )
-            return {"items": [dict(row) for row in rows]}
+            cases = fetch_cases(connection)
+        fields = (
+            "caswid", "summary", "module", "priority", "difficulty",
+            "execution_version", "target_device",
+        )
+        return {
+            "items": [
+                {key: getattr(case, key) for key in fields}
+                for case in sorted(cases, key=lambda c: c.caswid)
+                if module is None or case.module == module
+            ],
+            "staging_revision": staging_revision(cases),
+        }
 
     @app.get("/resources")
     def resources():
@@ -946,6 +960,12 @@ def create_app(database: str | None = None) -> FastAPI:
     @app.post("/releases")
     def create_release(request: ReleaseRequest):
         with session(database) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if (
+                request.staging_revision is not None
+                and request.staging_revision != staging_revision(fetch_cases(connection))
+            ):
+                raise HTTPException(409, "导入的用例已变化，请重新导入后再创建版本")
             release_id = get_or_create_release(
                 connection,
                 request.version,

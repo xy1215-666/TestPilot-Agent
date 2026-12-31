@@ -50,6 +50,40 @@ def test_current_import_only(batches):
     assert [r["caswid"] for r in batches.get("/test_cases").json()["items"]] == ["X"]
 
 
+def test_create_release_rejects_replaced_excel_batch(tmp_path):
+    from io import BytesIO
+    from openpyxl import Workbook
+
+    api = TestClient(create_app(str(tmp_path / "staging.db")))
+
+    def upload(steps):
+        book = Workbook()
+        book.active.append(["caswid", "summary", "steps"])
+        book.active.append(["X", "同一标题", steps])
+        data = BytesIO()
+        book.save(data)
+        response = api.post(
+            "/imports/cases", files={"file": ("cases.xlsx", data.getvalue())}
+        )
+        assert response.is_success
+        return response.json()
+
+    first = upload("打开设置")
+    second = upload("关闭设置")
+    release = {"version": "1", "release_name": "Alpha"}
+    stale = api.post(
+        "/releases", json={**release, "staging_revision": first["staging_revision"]}
+    )
+    assert stale.status_code == 409
+    assert not api.get("/releases").json()["items"]
+    current = api.get("/test_cases").json()["staging_revision"]
+    assert current == second["staging_revision"] != first["staging_revision"]
+    created = api.post("/releases", json={**release, "staging_revision": current})
+    assert created.is_success
+    rid = created.json()["id"]
+    assert api.get(f"/releases/{rid}/cases").json()["items"][0]["steps"] == "关闭设置"
+
+
 def test_old_database_migrates_once(tmp_path):
     from testpilot.db import SCHEMA, upsert_case
     db_path = tmp_path / "legacy.db"

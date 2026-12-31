@@ -21,6 +21,7 @@ class ReleaseRequest(BaseModel):
     version: str
     release_name: str
     execution_date: str = ""
+    staging_revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class Confirmation(BaseModel):
@@ -48,6 +49,7 @@ class FeedbackRequest(BaseModel):
 
 class ProfileReviewRequest(BaseModel):
     profile_id: int | None = None
+    review_revision: int | None = Field(default=None, ge=0)
     reviewer: str = Field(min_length=1, max_length=100)
     decision: Literal["approved", "rejected", "needs_update"]
     comment: str = ""

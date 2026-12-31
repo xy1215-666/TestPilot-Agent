@@ -1,11 +1,14 @@
 """Populate a clean set of demo accounts without modifying the import staging area."""
 
+import argparse
 import json
+import os
+import random
 import sys
-from pathlib import Path
 from dataclasses import asdict
 from datetime import date, timedelta
-import random
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from testpilot.db import session, upsert_case, upsert_tester
@@ -228,7 +231,7 @@ def seed(path):
         plan, _ = allocate_by_ability(
             cases, people, profiles, _approved_tester_profiles(db)
         )
-        if plan.unassigned or save_assignments(db, plan, rid) != 150:
+        if plan.unassigned or save_assignments(db, plan, rid) != len(cases):
             raise ValueError("方案不完整")
         db.execute(
             "UPDATE assignments SET environment_status='演示 · 环境已准备' WHERE release_id=?",
@@ -238,11 +241,13 @@ def seed(path):
         details = {c.caswid: c for c in cases}
         for i, tid in enumerate(IDS):
             tasks = [details[a.caswid] for a in plan.assignments if a.tester_id == tid]
-            if len(tasks) != 30:
-                raise ValueError("任务数量不符")
+            if not tasks:
+                continue
             random.Random(i).shuffle(tasks)
             tasks.sort(key=lambda c: c.priority)
-            count = [23, 19, 21, 16, 17][i]
+            # 每人留一条阻塞任务，前两人再留一条尚未开始的任务用于反馈。
+            reserve = 2 if i in (0, 1) else 1
+            count = min([23, 19, 21, 16, 17][i], max(0, len(tasks) - reserve))
             for j, c in enumerate(tasks[:count]):
                 failed = j == 3 or (i == 1 and j == 6)
                 result = "Fail" if failed else "Pass"
@@ -258,7 +263,7 @@ def seed(path):
                     add_execution_evidence(
                         db, rid, c.caswid, "text", f"{day} · {c.caswid} · {note}", tid
                     )
-            if i == 0:
+            if i == 0 and count >= 4:
                 profile = json.loads(
                     db.execute(
                         "SELECT profile_json FROM tester_profiles WHERE tester_id=? ORDER BY id DESC LIMIT 1",
@@ -294,7 +299,7 @@ def seed(path):
             )
             for c, msg, response in [
                 (
-                    tasks[0],
+                    tasks[0] if count else None,
                     [
                         "双屏验证要记录主屏和副屏吗？",
                         "需要保留启动前的配置吗？",
@@ -316,6 +321,8 @@ def seed(path):
                     "请先执行其他任务，环境恢复后继续。" if i in (1, 3) else "",
                 ),
             ]:
+                if c is None:
+                    continue
                 fid = db.execute(
                     "INSERT INTO task_feedback(release_id,caswid,tester_id,reason) VALUES(?,?,?,?)",
                     (rid, c.caswid, tid, msg),
@@ -325,7 +332,7 @@ def seed(path):
                         "UPDATE task_feedback SET status='resolved',response=? WHERE id=?",
                         (response, fid),
                     )
-            if i in (0, 1):
+            if i in (0, 1) and len(tasks) > count + 1:
                 db.execute(
                     "INSERT INTO task_feedback(release_id,caswid,tester_id,reason) VALUES(?,?,?,?)",
                     (
@@ -344,5 +351,42 @@ def seed(path):
         print("版本", rid, "复测试卷", aid, "分配", len(plan.assignments))
 
 
+def serve():
+    with TemporaryDirectory(prefix="testpilot-demo-") as directory:
+        path = Path(directory) / "demo.db"
+        config = {
+            "TESTPILOT_DB": str(path),
+            "TESTPILOT_DATA": directory,
+            "TESTPILOT_DEV_MODE": "1",
+            "TESTPILOT_AUTH_REQUIRED": "1",
+            "TESTPILOT_PROVIDER": "offline",
+        }
+        previous = {key: os.environ.get(key) for key in config}
+        os.environ.update(config)
+        try:
+            # 导入 api 会初始化默认应用，必须先隔离数据库和附件目录。
+            import uvicorn
+            from testpilot.api import create_app
+
+            app = create_app(str(path))
+            seed(path)
+            print("临时演示 http://127.0.0.1:8001/app/ ，按 Ctrl+C 退出并清理数据。")
+            uvicorn.run(app, host="127.0.0.1", port=8001)
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+
 if __name__ == "__main__":
-    seed(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description="填充 TestPilot 演示数据或启动临时演示")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("database", type=Path, nargs="?", help="已初始化的演示数据库路径")
+    mode.add_argument("--serve", action="store_true", help="在临时目录运行本地离线演示")
+    args = parser.parse_args()
+    if args.serve:
+        serve()
+    else:
+        seed(args.database)

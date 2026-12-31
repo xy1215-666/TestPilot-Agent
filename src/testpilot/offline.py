@@ -3,14 +3,14 @@
 import json
 import re
 from fastapi import HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from .assessment import DIMENSIONS, validate_exam
 from .assessment_service import save_assessment
 from .assessment_grading import LEVELS
 from .grading_service import get_assessment
 from .db import session
 from .db_service import fetch_cases
-from .v2_service import review_profile
+from .v2_service import latest_profile, matches_review, review_profile
 
 BANK = [
     (
@@ -86,6 +86,7 @@ class PaperEdit(BaseModel):
 
 class Review(BaseModel):
     profile_id: int
+    review_revision: int | None = Field(default=None, ge=0)
     levels: dict[str, str]
     comment: str = ""
 
@@ -183,11 +184,8 @@ def register(app, database):
     def review(tid: str, edit: Review, request: Request):
         with session(database) as db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute(
-                "SELECT * FROM tester_profiles WHERE tester_id=? ORDER BY id DESC LIMIT 1",
-                (tid,),
-            ).fetchone()
-            if not row or row["id"] != edit.profile_id:
+            row = latest_profile(db, tid)
+            if not matches_review(row, edit.profile_id, edit.review_revision):
                 raise HTTPException(409, "画像已更新，请重新加载")
             if set(edit.levels) != set(DIMENSIONS) or not set(
                 edit.levels.values()

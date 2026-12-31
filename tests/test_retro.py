@@ -79,6 +79,36 @@ def test_delivery(team):
     assert c.get(P).json()["archive"]["snapshot"]["note"] == "确认交付"
 
 
+@pytest.mark.parametrize("flags", [{}, {"completed": True}], ids=["default", "explicit"])
+def test_blocked_task_needs_retest_before_archive(team, flags):
+    finish(team, "B")
+    response = team.post(
+        R + "/assignments/A/execution",
+        json=dict(execution_date="2026-01-31", result="Blocked", **flags),
+    )
+    assert response.is_success
+    review = team.get(P).json()
+    assert review["remaining"] == ["A"]
+    assert not review["events"][0]["completed"]
+    assert team.get(R + "/summary").json()["completed"] == 1
+    assert team.post(
+        P + "/archive", json=dict(revision=review["revision"], note="仍有阻塞")
+    ).status_code == 409
+
+    finish(team, "A")
+    ready = team.get(P).json()
+    assert not ready["blockers"]
+    assert team.get(R + "/summary").json()["completed"] == 2
+    archive = team.post(
+        P + "/archive", json=dict(revision=ready["revision"], note="复测通过")
+    )
+    assert archive.is_success
+    assert [e["result"] for e in archive.json()["events"] if e["caswid"] == "A"] == [
+        "Pass",
+        "Blocked",
+    ]
+
+
 def test_review_ownership(team):
     c = team
     finish(c)

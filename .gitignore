@@ -24,3 +24,5 @@ docs/*.zip
 *.log
 *.sqlite*
 *.db
+# Separate local checkout of TestPilot-Eval
+/project2/

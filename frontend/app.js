@@ -241,7 +241,8 @@ async function show(k = page) {
   }
 }
 async function cases() {
-  const staged = await items("/test_cases"),
+  const { items: staged, staging_revision } = await api("/test_cases"),
+    changed = sessionStorage.staging && sessionStorage.staging !== staging_revision,
     list = rid ? await items(rel() + "/cases") : [];
   V.innerHTML +=
     '<div class="setup">' +
@@ -251,16 +252,18 @@ async function cases() {
     ) +
     box(
       "②　创建版本 · " + staged.length + " 条用例",
-      row(
-        '<input id="ver" placeholder="版本号"><input id="batch" placeholder="批次名称，如 Alpha 1">',
-        btn("create", "创建版本"),
-      ) +
-        esc(
-          staged
-            .slice(0, 3)
-            .map((c) => c.summary)
-            .join(" / "),
-        ),
+      changed
+        ? '<p class="danger">导入的用例已变化，请重新导入后再创建版本。</p>'
+        : row(
+            '<input id="ver" placeholder="版本号"><input id="batch" placeholder="批次名称，如 Alpha 1">',
+            btn("create", "创建版本"),
+          ) +
+            esc(
+              staged
+                .slice(0, 3)
+                .map((c) => c.summary)
+                .join(" / "),
+            ),
     ) +
     "</div>" +
     (rid
@@ -289,22 +292,23 @@ async function cases() {
           : "空表");
     if ($("import"))
       on("import", async () => {
-        await post("/imports/cases", body);
-        sessionStorage.staging = "yes";
+        const data = await post("/imports/cases", body);
+        sessionStorage.staging = data.staging_revision;
         await show();
+        if (!$("ver")) return;
         $("ver").focus();
         tell("已导入，请创建版本");
       });
   });
   on("jira", async () => {
-    await post("/integrations/jira/cases", {
+    const data = await post("/integrations/jira/cases", {
       jql: $("jql").value,
       limit: 1000,
     });
-    sessionStorage.staging = "yes";
+    sessionStorage.staging = data.staging_revision;
     await show();
   });
-  on("create", async () => {
+  if (!changed) on("create", async () => {
     const version = $("ver").value.trim(),
       release_name = $("batch").value.trim();
     if (!version || !release_name || !staged.length)
@@ -315,7 +319,7 @@ async function cases() {
       )
     )
       throw Error("版本和批次已存在");
-    rid = (await post("/releases", { version, release_name })).id;
+    rid = (await post("/releases", { version, release_name, staging_revision })).id;
     sessionStorage.removeItem("staging");
     sessionStorage.release = rid;
     await post(rel() + "/analyze");
@@ -731,6 +735,7 @@ async function profiles() {
     );
     await post("/offline/review/" + enc(tid), {
       profile_id: a.id,
+      review_revision: a.review_revision,
       levels,
       comment: $("comment").value,
     });
@@ -746,6 +751,7 @@ async function profiles() {
         decision,
         reviewer: me,
         profile_id: a.id,
+        review_revision: a.review_revision,
         comment: $("comment").value,
       });
       await show();
